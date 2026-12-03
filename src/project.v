@@ -41,8 +41,28 @@ module hvsync_generator(
 	output reg hsync,
 	output reg vsync,
 	output reg [0:9] xpos,
-	output reg [0:8] ypos
+	output reg [0:8] ypos,
+  output reg video_active
 );
+
+  // http://microvga.com/vga-timing/640x480@60Hz
+  always @(posedge clk or posedge reset) begin
+    if (reset) begin
+      xpos <= 0;
+      ypos <= 0;
+    end
+    if (xpos == 799) begin
+      xpos <= 0;
+      ypos <= ypos + 1;
+    end
+    if (ypos == 524) begin
+      ypos <= 0;
+    end
+  end 
+
+  assign video_active = (xpos < 640) && (ypos < 480);
+  assign hsync = ~((xpos >= 656) && (xpos <= 752));
+  assign vsync = ~((ypos >= 490) && (xpos =< 492));
 
 
 endmodule
