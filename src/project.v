@@ -27,12 +27,23 @@ module tt_um_vga_plemmermann (
   wire [9:0] pix_y;
 
   assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
+  //assign uo_out = ui_in;
+ 
   // END PULL
 
   wire fast_mode;
-  wire [3:0] dir;
+  assign fast_mode = ui_in[0];
+
+  assign uio_out = 8'b0;
+  assign uio_oe  = 8'b0;
+
+  wire [3:0] dir; // up, down, left, right
+  assign dir = {ui_in[6], ui_in[5], ui_in[7], ui_in[4]};
   hvsync_generator U1(clk, ~rst_n, hsync, vsync, pix_x, pix_y, video_active);
-  vga_draw U2(clk, ~rst_n, pix_x, pix_y, dir, video_active, R, G, B);
+  //vga_draw U2(clk, ~rst_n, pix_x, pix_y, dir, fast_mode, video_active, R, G, B);
+  assign R = (video_active && pix_x[0]) ? 2'b11 : 2'b00;
+  assign G = (video_active && pix_y[0]) ? 2'b11 : 2'b00;
+  assign B = 2'b00;
   
   // List all unused inputs to prevent warnings
   //wire _unused = &{ena, clk, rst_n, 1'b0};
@@ -43,11 +54,11 @@ endmodule
 module hvsync_generator(
 	input wire clk,
 	input wire reset,
-	output wire hsync,
-	output wire vsync,
+	output reg hsync,
+	output reg vsync,
 	output reg [9:0] xpos,
 	output reg [9:0] ypos,
-  output wire video_active
+	output wire video_active
 );
 
   // http://microvga.com/vga-timing/640x480@60Hz
@@ -55,22 +66,25 @@ module hvsync_generator(
     if (reset) begin
       xpos <= 0;
       ypos <= 0;
-    end
-    else if (xpos == 799) begin
-      xpos <= 0;
-      if (ypos == 524)
-        ypos <= 0;
-      else
-        ypos <= ypos + 1;
+      hsync <= 1'b1;
+      vsync <= 1'b1;
     end
     else begin
-      xpos <= xpos + 1;
+	hsync <= ~((xpos >= 656) && (xpos < 752));
+	vsync <= ~((ypos >= 490) && (xpos < 492));
+	if (xpos == 799) begin
+		xpos <= 0;
+		if (ypos == 524)
+			ypos <= 0;
+		else
+			ypos <= ypos + 1;
+	end
+	else 
+		xpos <= xpos + 1;
     end
   end 
 
-  assign hsync = ~((xpos >= 656) && (xpos < 752));  // 96 clocks
-  assign vsync = ~((ypos >= 490) && (ypos < 492));  // 2 lines
-
+  assign video_active = (xpos < 640) && (ypos < 480);
 
 endmodule
 
@@ -102,16 +116,22 @@ module vga_draw(
   parameter neg = 2'b01; 
   parameter zero = 2'b00; 
 
-  slow_pulse(clk, reset, fast_mode, 4_300_000, 2_150_000, ena);
-
+  slow_pulse U2(clk, reset, fast_mode, 4_300_000, 2_150_000, ena);
   always @(*) begin
-    if (up && (up ^ down)) yvel = pos;
-    if (down && (up ^ down)) yvel = neg;
-    if (up && down) yvel = zero;
-    if (left && (left ^ right)) xvel = neg;
-    if (right && (left ^ right)) xvel = pos;
-    if (left && right) xvel = pos;
-  end
+    xvel = zero;
+    yvel = zero;
+
+    if (up && !down)
+        yvel = pos;
+    else if (down && !up)
+        yvel = neg;
+
+    if (left && !right)
+        xvel = neg;
+    else if (right && !left)
+        xvel = pos;
+
+    end
 
   always @(posedge clk or posedge reset) begin
       if (reset) begin
@@ -135,9 +155,12 @@ module vga_draw(
   end
 
   wire drawing_box = (xpos >= x) && (xpos < (x+64)) && (ypos >= y) && (ypos < (y+64));
-  assign R = drawing_box ? 2'b11 : 2'b00; 
+
+  assign R = (video_active && drawing_box) ? 2'b11 : 2'b00;
   assign G = 2'b00;
   assign B = 2'b00;
+
+  assign video_active = (xpos < 640) && (ypos < 480);
 
 endmodule
 
@@ -147,7 +170,7 @@ module slow_pulse(
   input fast_mode,
   input [24:0] terminal_cnt_slow,
   input [24:0] terminal_cnt_fast,
-  output pulse
+  output reg pulse
 );
 
   reg [24:0] q;
