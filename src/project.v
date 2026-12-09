@@ -58,9 +58,12 @@ module tt_um_vga_plemmermann (
   initials_rom U3(pix_x, pix_y, text_pixel);
 
   // Priority: blanking > initials (white) > box
-  assign R = !video_active ? 2'b00 : text_pixel ? 2'b11 : box_R;
-  assign G = !video_active ? 2'b00 : text_pixel ? 2'b11 : box_G;
-  assign B = !video_active ? 2'b00 : text_pixel ? 2'b11 : box_B;
+  /* L-MAN: if the video isn't active, blank the pixel. If the video 
+  * is active, display the name in white text first, otherwise, display 
+  * the box. */
+  assign R = (!video_active) ? 2'b00 : ((text_pixel) ? 2'b11 : box_R);
+  assign G = (!video_active) ? 2'b00 : ((text_pixel) ? 2'b11 : box_G);
+  assign B = (!video_active) ? 2'b00 : ((text_pixel) ? 2'b11 : box_B);
   // --- end AI-generated ----------------------------------------------------
 
   // List all unused inputs to prevent warnings
