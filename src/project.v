@@ -28,6 +28,11 @@ module tt_um_vga_plemmermann (
 
   assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
   // END PULL
+
+  wire fast_mode;
+  wire [3:0] dir;
+  hvsync_generator U1(clk, ~rst_n, hsync, vsync, pix_x, pix_y, video_active);
+  vga_draw U2(clk, ~rst_n, pix_x, pix_y, dir, video_active, R, G, B);
   
   // List all unused inputs to prevent warnings
   //wire _unused = &{ena, clk, rst_n, 1'b0};
@@ -38,11 +43,11 @@ endmodule
 module hvsync_generator(
 	input wire clk,
 	input wire reset,
-	output reg hsync,
-	output reg vsync,
-	output reg [0:9] xpos,
-	output reg [0:8] ypos,
-  output reg video_active
+	output wire hsync,
+	output wire vsync,
+	output reg [9:0] xpos,
+	output reg [9:0] ypos,
+  output wire video_active
 );
 
   // http://microvga.com/vga-timing/640x480@60Hz
@@ -51,18 +56,114 @@ module hvsync_generator(
       xpos <= 0;
       ypos <= 0;
     end
-    if (xpos == 799) begin
+    else if (xpos == 799) begin
       xpos <= 0;
-      ypos <= ypos + 1;
+      if (ypos == 524)
+        ypos <= 0;
+      else
+        ypos <= ypos + 1;
     end
-    if (ypos == 524) begin
-      ypos <= 0;
+    else begin
+      xpos <= xpos + 1;
     end
   end 
 
-  assign video_active = (xpos < 640) && (ypos < 480);
-  assign hsync = ~((xpos >= 656) && (xpos <= 752));
-  assign vsync = ~((ypos >= 490) && (xpos =< 492));
+  assign hsync = ~((xpos >= 656) && (xpos < 752));  // 96 clocks
+  assign vsync = ~((ypos >= 490) && (ypos < 492));  // 2 lines
 
 
+endmodule
+
+module vga_draw(
+  input clk,
+  input reset, 
+  input [9:0] xpos,
+  input [9:0] ypos,
+  input [3:0] dir, // up, down, left, right
+  input fast_mode,
+  input video_active,
+  output wire [1:0] R,
+  output wire [1:0] G, 
+  output wire [1:0] B
+);
+
+  wire up, down, left, right;
+  assign up = dir[3];
+  assign down = dir[2];
+  assign left = dir[1];
+  assign right = dir[0];
+
+  wire ena;
+
+  reg [9:0] x, y;
+  reg [1:0] xvel, yvel;
+
+  parameter pos = 2'b10; 
+  parameter neg = 2'b01; 
+  parameter zero = 2'b00; 
+
+  slow_pulse(clk, reset, fast_mode, 4_300_000, 2_150_000, ena);
+
+  always @(*) begin
+    if (up && (up ^ down)) yvel = pos;
+    if (down && (up ^ down)) yvel = neg;
+    if (up && down) yvel = zero;
+    if (left && (left ^ right)) xvel = neg;
+    if (right && (left ^ right)) xvel = pos;
+    if (left && right) xvel = pos;
+  end
+
+  always @(posedge clk or posedge reset) begin
+      if (reset) begin
+        x <= 320;
+        y <= 240;
+      end
+      else if (ena) begin
+        if (xvel == pos && x < 576) begin
+          x <= x + 1;
+        end
+        if (xvel == neg && x > 0) begin
+          x <= x - 1;
+        end
+        if (yvel == neg && y < 416) begin
+          y <= y + 1;
+        end
+        if (yvel == pos && y > 0) begin
+          y <= y - 1;
+        end
+      end
+  end
+
+  wire drawing_box = (xpos >= x) && (xpos < (x+64)) && (ypos >= y) && (ypos < (y+64));
+  assign R = drawing_box ? 2'b11 : 2'b00; 
+  assign G = 2'b00;
+  assign B = 2'b00;
+
+endmodule
+
+module slow_pulse(
+  input clk, 
+  input reset,
+  input fast_mode,
+  input [24:0] terminal_cnt_slow,
+  input [24:0] terminal_cnt_fast,
+  output pulse
+);
+
+  reg [24:0] q;
+
+  always @(posedge clk or posedge reset) begin
+    if (reset) begin
+      q <= 0;
+      pulse <= 0;
+    end
+    else if ((q == terminal_cnt_slow && ~fast_mode)|| (q == terminal_cnt_fast && fast_mode)) begin
+      q <= 0;
+      pulse <= 1;
+    end
+    else begin
+      q <= q + 1;
+      pulse <= 0;
+    end
+  end
 endmodule
