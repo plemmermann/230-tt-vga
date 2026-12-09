@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/* All code is hand written, except for the module declaration and code
+* otherwise marked as such. Claude did help with debugging some handwritten
+* code */
 `default_nettype none
 
 module tt_um_vga_plemmermann (
@@ -45,8 +48,21 @@ module tt_um_vga_plemmermann (
   assign dir = {ui_in[6], ui_in[5], ui_in[7], ui_in[4]};
 
   hvsync_generator U1(clk, 1'b0, hsync, vsync, pix_x, pix_y, video_active);
-  vga_draw U2(clk, ~rst_n, pix_x, pix_y, dir, color_mode, fast_mode, video_active, R, G, B);
-  
+
+  // --- AI-generated (Claude): initials overlay ---------------------------
+  // vga_draw now drives box_R/G/B; initials are drawn on top of the box.
+  wire [1:0] box_R, box_G, box_B;
+  wire text_pixel;
+
+  vga_draw U2(clk, ~rst_n, pix_x, pix_y, dir, color_mode, fast_mode, video_active, box_R, box_G, box_B);
+  initials_rom U3(pix_x, pix_y, text_pixel);
+
+  // Priority: blanking > initials (white) > box
+  assign R = !video_active ? 2'b00 : text_pixel ? 2'b11 : box_R;
+  assign G = !video_active ? 2'b00 : text_pixel ? 2'b11 : box_G;
+  assign B = !video_active ? 2'b00 : text_pixel ? 2'b11 : box_B;
+  // --- end AI-generated ----------------------------------------------------
+
   // List all unused inputs to prevent warnings
   wire _unused = &{ena, clk, rst_n, 1'b0};
 
@@ -170,8 +186,8 @@ module slow_pulse(
   input clk, 
   input reset,
   input fast_mode,
-  input [24:0] terminal_cnt_slow,
-  input [24:0] terminal_cnt_fast,
+  input [24:0] terminal_cnt_slow, // There's a number it pulses at for slow mode
+  input [24:0] terminal_cnt_fast, // There's a number to pulse at for fast mode
   output reg pulse
 );
 
@@ -192,3 +208,39 @@ module slow_pulse(
     end
   end
 endmodule
+
+// --- AI-generated (Claude): initials ROM --------------------------------
+// Draws "PBL" in the top-left corner. 8x8 font scaled x4 -> 32x32 px per
+// letter, 128x32 px region. Power-of-2 scaling means indexing is just bit
+// slicing of pix_x/pix_y (no comparators, subtractors or multipliers). 
+//
+// Comments after each nontrivial line are L-MAN's understanding of the code
+module initials_rom(
+  input  wire [9:0] xpos,
+  input  wire [9:0] ypos,
+  output wire       pixel
+);
+
+  wire       in_region = (xpos[9:7] == 3'b0) && (ypos[9:5] == 5'b0); // x<128, y<32
+  wire [4:0] col = xpos[6:2];  // essentially multiplying the number by 4, ignoring the first MSBs and truncating the LSBs less than 4
+  wire [2:0] row = ypos[4:2];  // doing the same thing
+
+  reg [31:0] bits;             //  P    B    L   (blank)
+  always @(*) begin
+    case (row) //The rom describing my initials
+      3'd0: bits = 32'h78_78_40_00;
+      3'd1: bits = 32'h44_44_40_00;
+      3'd2: bits = 32'h44_44_40_00;
+      3'd3: bits = 32'h78_78_40_00;
+      3'd4: bits = 32'h40_44_40_00;
+      3'd5: bits = 32'h40_44_40_00;
+      3'd6: bits = 32'h40_78_7C_00;
+      default: bits = 32'h00_00_00_00; //otherwise, don't display anything!
+    endcase
+  end
+
+  // ~col == 31-col, so the bitmap reads left-to-right as written above
+  assign pixel = in_region && bits[~col]; // if it's in the region and a valid pixel, display it!, and also flip the direction of the letters.
+
+endmodule
+// --- end AI-generated ----------------------------------------------------
