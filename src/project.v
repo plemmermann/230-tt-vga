@@ -22,7 +22,6 @@ module tt_um_vga_plemmermann (
   wire [1:0] R;
   wire [1:0] G;
   wire [1:0] B;
-  wire video_active;
   wire [9:0] pix_x;
   wire [9:0] pix_y;
 
@@ -30,6 +29,8 @@ module tt_um_vga_plemmermann (
   //assign uo_out = ui_in;
  
   // END PULL
+
+  wire video_active;
 
   wire fast_mode;
   assign fast_mode = ui_in[0];
@@ -39,14 +40,15 @@ module tt_um_vga_plemmermann (
 
   wire [3:0] dir; // up, down, left, right
   assign dir = {ui_in[6], ui_in[5], ui_in[7], ui_in[4]};
-  hvsync_generator U1(clk, ~rst_n, hsync, vsync, pix_x, pix_y, video_active);
+
+  hvsync_generator U1(clk, 1'b0, hsync, vsync, pix_x, pix_y, video_active);
   //vga_draw U2(clk, ~rst_n, pix_x, pix_y, dir, fast_mode, video_active, R, G, B);
-  assign R = (video_active && pix_x[0]) ? 2'b11 : 2'b00;
-  assign G = (video_active && pix_y[0]) ? 2'b11 : 2'b00;
+  assign R = (video_active) ? 2'b11 : 2'b00;
+  assign G = 2'b00;
   assign B = 2'b00;
   
   // List all unused inputs to prevent warnings
-  //wire _unused = &{ena, clk, rst_n, 1'b0};
+  wire _unused = &{ena, clk, rst_n, 1'b0};
 
 endmodule
 
@@ -71,7 +73,7 @@ module hvsync_generator(
     end
     else begin
 	hsync <= ~((xpos >= 656) && (xpos < 752));
-	vsync <= ~((ypos >= 490) && (xpos < 492));
+	vsync <= ~((ypos >= 490) && (ypos < 492));
 	if (xpos == 799) begin
 		xpos <= 0;
 		if (ypos == 524)
@@ -159,8 +161,6 @@ module vga_draw(
   assign R = (video_active && drawing_box) ? 2'b11 : 2'b00;
   assign G = 2'b00;
   assign B = 2'b00;
-
-  assign video_active = (xpos < 640) && (ypos < 480);
 
 endmodule
 
