@@ -35,6 +35,9 @@ module tt_um_vga_plemmermann (
   wire fast_mode;
   assign fast_mode = ui_in[0];
 
+  wire color_mode;
+  assign color_mode = ui_in[1];
+
   assign uio_out = 8'b0;
   assign uio_oe  = 8'b0;
 
@@ -42,10 +45,7 @@ module tt_um_vga_plemmermann (
   assign dir = {ui_in[6], ui_in[5], ui_in[7], ui_in[4]};
 
   hvsync_generator U1(clk, 1'b0, hsync, vsync, pix_x, pix_y, video_active);
-  //vga_draw U2(clk, ~rst_n, pix_x, pix_y, dir, fast_mode, video_active, R, G, B);
-  assign R = (video_active) ? 2'b11 : 2'b00;
-  assign G = 2'b00;
-  assign B = 2'b00;
+  vga_draw U2(clk, ~rst_n, pix_x, pix_y, dir, color_mode, fast_mode, video_active, R, G, B);
   
   // List all unused inputs to prevent warnings
   wire _unused = &{ena, clk, rst_n, 1'b0};
@@ -96,6 +96,7 @@ module vga_draw(
   input [9:0] xpos,
   input [9:0] ypos,
   input [3:0] dir, // up, down, left, right
+  input color_mode,
   input fast_mode,
   input video_active,
   output wire [1:0] R,
@@ -118,7 +119,7 @@ module vga_draw(
   parameter neg = 2'b01; 
   parameter zero = 2'b00; 
 
-  slow_pulse U2(clk, reset, fast_mode, 4_300_000, 2_150_000, ena);
+  slow_pulse U2(clk, reset, fast_mode, 600_000, 50_000, ena);
   always @(*) begin
     xvel = zero;
     yvel = zero;
@@ -159,8 +160,9 @@ module vga_draw(
   wire drawing_box = (xpos >= x) && (xpos < (x+64)) && (ypos >= y) && (ypos < (y+64));
 
   assign R = (video_active && drawing_box) ? 2'b11 : 2'b00;
-  assign G = 2'b00;
-  assign B = 2'b00;
+
+  assign G = R & (color_mode ? 2'b00 : 2'b11);
+  assign B = R & (color_mode ? 2'b00 : 2'b11);
 
 endmodule
 
