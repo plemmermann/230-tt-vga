@@ -9,12 +9,12 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-Explain how your project works
+This project works by displaying a DVD logo on a VGA monitor and detecting when it hits the corners.
 
 ## How to test
 
-Explain how to use your project
+Use the VGA PMOD and the button PMOD in the bottom of the inputs
 
 ## External hardware
 
-List external hardware used in your project (e.g. PMOD, LED display, etc), if any
+See 'How to test'
