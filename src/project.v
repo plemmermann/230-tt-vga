@@ -45,7 +45,7 @@ module tt_um_vga_plemmermann (
   wire [3:0] dir; // up, down, left, right
   assign dir = {ui_in[6], ui_in[5], ui_in[7], ui_in[4]};
 
-  hvsync_generator U1(clk, 1'b0, hsync, vsync, pix_x, pix_y, video_active);
+  hvsync_generator U1(clk, ~rst_n, hsync, vsync, pix_x, pix_y, video_active);
 
   // --- AI-generated (Claude): initials overlay ---------------------------
   // vga_draw now drives box_R/G/B; initials are drawn on top of the box.
@@ -132,56 +132,54 @@ module vga_draw(
   reg [9:0] x, y;
   reg [1:0] xvel, yvel;
 
+  wire left_edge, top_edge, right_edge, bottom_edge;
+  assign left_edge = (x == 0);
+  assign top_edge = (y == 0);
+  assign right_edge = (x == 576);
+  assign bottom_edge = (y == 416);
+  assign on_corner = (x == 0 && y == 0) | (x == 0 && y == 416) | (x == 576 && y == 0) | (x == 576 && y == 416);
+
   parameter pos = 2'b10; 
   parameter neg = 2'b01; 
   parameter zero = 2'b00; 
 
   slow_pulse U2(clk, reset, fast_mode, 150_000, 50_000, ena); // Arbitrary timings that seem to work well
-  always @(*) begin
-    xvel = zero;
-    yvel = zero;
-
-    if (up && !down)
-        yvel = pos;
-    else if (down && !up)
-        yvel = neg;
-
-    if (left && !right)
-        xvel = neg;
-    else if (right && !left)
-        xvel = pos;
-
-    end
 
   always @(posedge clk or posedge reset) begin
       if (reset) begin
         x <= 320;
         y <= 240;
+        xvel <= pos;
+        yvel <= neg;
       end
-      else if (ena) begin
-        if (xvel == pos && x < 576) begin
-          x <= x + 1;
-        end
-        if (xvel == neg && x > 0) begin
-          x <= x - 1;
-        end
-        if (yvel == neg && y < 416) begin
-          y <= y + 1;
-        end
-        if (yvel == pos && y > 0) begin
-          y <= y - 1;
-        end
+
+      else if (ena) begin // ena is driven by a slower pulse so it doesn't go mach speed across the screen
+        if (xvel == pos && x < 576) x <= x + 1;
+        if (xvel == neg && x > 0)   x <= x - 1; 
+        if (yvel == neg && y < 416) y <= y + 1;
+        if (yvel == pos && y > 0)   y <= y - 1;
+      end
+      else begin
+        if (left_edge) xvel <= pos;
+        else if (right_edge) xvel <= neg;
+        else if (left && (left ^ right)) xvel <= ((xvel == pos) ? zero : neg);
+        else if (right && (left ^ right)) xvel <= ((xvel == neg) ? zero : pos);
+        else if (left && right) xvel <= zero;
+
+        if (top_edge) yvel <= neg;
+        else if (bottom_edge) yvel <= pos;
+        else if (up && (up ^ down)) yvel <= ((yvel == neg) ? zero: pos);
+        else if (down && (up ^ down)) yvel <= ((yvel == pos) ? zero: neg);
+        else if (up && down) yvel <= zero;
+
       end
   end
-
-  assign on_corner = (x == 0 && y == 0) | (x == 0 && y == 416) | (x == 576 && y == 0) | (x == 576 && y == 416);
 
   wire pixel;
   wire drawing_box = (xpos >= x) && (xpos < (x+64)) && (ypos >= y) && (ypos < (y+64));
   dvd_icon_rom DVD(xpos - x, ypos - y, drawing_box, pixel);
 
   assign R = (video_active && drawing_box && pixel) ? 2'b11 : 2'b00;
-
   assign G = R;
   assign B = R;
 
@@ -311,5 +309,5 @@ module dvd_icon_rom( // Fully handwritten, with inspiration of the AI generated 
 	      default: bits = 64'h0;
 		endcase
 	end
-	  assign pixel = active && bits[64 - col];
+	  assign pixel = active && bits[63 - col];
 endmodule
