@@ -37,9 +37,7 @@ module tt_um_vga_plemmermann (
 
   wire fast_mode;
   assign fast_mode = ui_in[0];
-
-  wire color_mode;
-  assign color_mode = ui_in[1];
+  wire on_corner;
 
   assign uio_out = 8'b0;
   assign uio_oe  = 8'b0;
@@ -54,7 +52,7 @@ module tt_um_vga_plemmermann (
   wire [1:0] box_R, box_G, box_B;
   wire text_pixel;
 
-  vga_draw U2(clk, ~rst_n, pix_x, pix_y, dir, color_mode, fast_mode, video_active, box_R, box_G, box_B);
+  vga_draw U2(clk, ~rst_n, pix_x, pix_y, dir, fast_mode, video_active, box_R, box_G, box_B, on_corner);
   initials_rom U3(pix_x, pix_y, text_pixel);
 
   // Priority: blanking > initials (white) > box
@@ -63,7 +61,7 @@ module tt_um_vga_plemmermann (
   * writes the name, otherwise, display the box. */
   assign R = (!video_active) ? 2'b00 : ((text_pixel) ? 2'b11 : box_R);
   assign G = (!video_active) ? 2'b00 : ((text_pixel) ? 2'b11 : box_G);
-  assign B = (!video_active) ? 2'b00 : ((text_pixel) ? 2'b11 : box_B);
+  assign B = (!video_active) ? 2'b00 : ((text_pixel | on_corner) ? 2'b11 : box_B); // If the logo is on the corner, turn the background blue!
   // --- end AI-generated ----------------------------------------------------
 
   // List all unused inputs to prevent warnings
@@ -115,12 +113,12 @@ module vga_draw(
   input [9:0] xpos,
   input [9:0] ypos,
   input [3:0] dir, // up, down, left, right
-  input color_mode,
   input fast_mode,
   input video_active,
   output wire [1:0] R,
   output wire [1:0] G, 
-  output wire [1:0] B
+  output wire [1:0] B,
+  output on_corner
 );
 
   wire up, down, left, right;
@@ -176,14 +174,16 @@ module vga_draw(
       end
   end
 
+  assign on_corner = (x == 0 && y == 0) | (x == 0 && y == 416) | (x == 576 && y == 0) | (x == 576 && y == 416);
+
   wire pixel;
   wire drawing_box = (xpos >= x) && (xpos < (x+64)) && (ypos >= y) && (ypos < (y+64));
   dvd_icon_rom DVD(xpos - x, ypos - y, drawing_box, pixel);
 
   assign R = (video_active && drawing_box && pixel) ? 2'b11 : 2'b00;
 
-  assign G = R & (color_mode ? 2'b00 : 2'b11);
-  assign B = R & (color_mode ? 2'b00 : 2'b11);
+  assign G = R;
+  assign B = R;
 
 endmodule
 
