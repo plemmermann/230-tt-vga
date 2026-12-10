@@ -85,7 +85,7 @@ module hvsync_generator(
     if (reset) begin
       xpos <= 0;
       ypos <= 0;
-      hsync <= 1'b1;
+      hsync <= 1'b1; // hsync and vsync are active low, so they need to be default at 1.
       vsync <= 1'b1;
     end
     else begin
@@ -103,7 +103,7 @@ module hvsync_generator(
     end
   end 
 
-  assign video_active = (xpos < 640) && (ypos < 480);
+  assign video_active = (xpos < 640) && (ypos < 480); // video is active if it's inside the region
 
 endmodule
 
@@ -136,7 +136,7 @@ module vga_draw(
   parameter neg = 2'b01; 
   parameter zero = 2'b00; 
 
-  slow_pulse U2(clk, reset, fast_mode, 600_000, 50_000, ena);
+  slow_pulse U2(clk, reset, fast_mode, 150_000, 50_000, ena); // Arbitrary timings that seem to work well
   always @(*) begin
     xvel = zero;
     yvel = zero;
